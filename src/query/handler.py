@@ -1,8 +1,9 @@
 """Handler de consulta (RAG)."""
 
-from src.shared.chroma_client import chroma_query
+from src.agents.base import retrieve_embedding, build_response
 from src.shared.embeddings import get_embeddings
-from src.shared.llm import call_llm
+from src.orchestrator.handler import route_question
+from src.agents.registry import get_agent
 
 
 def handle_ask(question: str, k: int = 5) -> dict:
@@ -17,18 +18,15 @@ def handle_ask(question: str, k: int = 5) -> dict:
         Dict com answer e sources.
     """
     q_embedding = get_embeddings([question])[0]
-    results = chroma_query(q_embedding, k=k)
+    domain = route_question(question)
 
-    if not results:
-        return {
-            "answer": "Não há documentos indexados. Envie documentos via POST /documents primeiro.",
-            "sources": [],
-        }
+    agent = get_agent(domain)
+    if agent:
+        return agent(question, q_embedding, k=k)
 
-    context = "\n\n".join(r["document"] for r in results)
-    answer = call_llm(question, context)
-
-    return {
-        "answer": answer,
-        "sources": [{"document": r["document"], "metadata": r["metadata"]} for r in results],
-    }
+    # fallback geral consulta os dois dominios e responde uma vez
+    rh_results = retrieve_embedding(q_embedding, "rh", k=k)
+    tecnico_results = retrieve_embedding(q_embedding, "tecnico", k=k)
+    return build_response(
+        question, (rh_results + tecnico_results)[:k], routed_domain="geral"
+    )
