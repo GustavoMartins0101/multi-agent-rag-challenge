@@ -1,34 +1,12 @@
-"""Handler de consulta (RAG)."""
+"""Handler de consulta (RAG) via LangGraph."""
 
-from src.shared.chroma_client import chroma_query
-from src.shared.embeddings import get_embeddings
-from src.shared.llm import call_llm
+from src.orchestrator.langgraph_router import ask_with_langgraph
+from src.shared.validators import validate_question
 
 
 def handle_ask(question: str, k: int = 5) -> dict:
     """
-    Responde à pergunta usando RAG: embedding, retrieval e LLM.
-
-    Args:
-        question: Pergunta do usuário.
-        k: Número de chunks a recuperar.
-
-    Returns:
-        Dict com answer e sources.
+    Responde à pergunta usando o fluxo orquestrado no LangGraph.
     """
-    q_embedding = get_embeddings([question])[0]
-    results = chroma_query(q_embedding, k=k)
-
-    if not results:
-        return {
-            "answer": "Não há documentos indexados. Envie documentos via POST /documents primeiro.",
-            "sources": [],
-        }
-
-    context = "\n\n".join(r["document"] for r in results)
-    answer = call_llm(question, context)
-
-    return {
-        "answer": answer,
-        "sources": [{"document": r["document"], "metadata": r["metadata"]} for r in results],
-    }
+    validated_question = validate_question(question)
+    return ask_with_langgraph(validated_question, k=k)
